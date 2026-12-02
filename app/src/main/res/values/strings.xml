@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">SkyOSC</string>
     <!-- Endereco do servidor uniGUI. Troque aqui para o endereco de producao. -->
-    <string name="skyosc_url">http://192.168.15.8:3085</string>
+    <string name="skyosc_url">https://skyosc.com/</string>
 </resources>
