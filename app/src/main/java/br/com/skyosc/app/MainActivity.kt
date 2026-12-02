@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
+    private var dialogoSaida: android.app.AlertDialog? = null
 
     private val startUrl: String by lazy {
         intent?.getStringExtra("url")?.takeIf { it.isNotBlank() } ?: getString(R.string.skyosc_url)
@@ -131,14 +132,13 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // 02/12/2026 - Logica padrao de app Android:
+                // 1) a pagina decide (window.skyoscVoltar) quando sabe voltar;
+                // 2) se a pagina nao tratou, o app pergunta antes de sair.
                 webView.evaluateJavascript(
                     "(function(){try{return (typeof window.skyoscVoltar==='function')?(window.skyoscVoltar()?'1':'0'):'x';}catch(e){return 'x';}})()"
                 ) { resultado ->
-                    when (resultado) {
-                        "\"1\"" -> Unit                                   // pagina tratou o Voltar
-                        "\"0\"" -> moveTaskToBack(true)                   // pagina nao tratou: minimiza
-                        else -> if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
-                    }
+                    if (resultado != "\"1\"") confirmarSaida()
                 }
             }
         })
@@ -148,6 +148,18 @@ class MainActivity : AppCompatActivity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+    }
+
+    // 02/12/2026 - Confirmacao nativa ao sair do aplicativo (tela raiz).
+    private fun confirmarSaida() {
+        if (dialogoSaida?.isShowing == true) return
+        dialogoSaida = android.app.AlertDialog.Builder(this)
+            .setTitle("Sair do SkyOSC?")
+            .setMessage("O aplicativo vai para segundo plano e a sessao continua ativa.")
+            .setNegativeButton("Continuar") { d, _ -> d.dismiss() }
+            .setPositiveButton("Sair") { _, _ -> moveTaskToBack(true) }
+            .create()
+        dialogoSaida?.show()
     }
 
     private fun escolherImagem(): Intent {
