@@ -31,9 +31,8 @@ import java.util.Locale
 /**
  * Casca Android do SkyOSC.
  *
- * O botÃ£o Voltar do aparelho nunca fecha a aplicaÃ§Ã£o: ele Ã© entregue ao JavaScript
- * da pÃ¡gina (window.skyoscVoltar). SÃ³ quando a pÃ¡gina responde que nÃ£o tratou
- * (por exemplo, num campo de texto sem nada aberto) o app vai para segundo plano.
+ * O botao Voltar do aparelho nunca fecha a aplicacao de forma inesperada:
+ * ele e entregue ao JavaScript da pagina (window.skyoscVoltar).
  */
 class MainActivity : AppCompatActivity() {
 
@@ -47,6 +46,19 @@ class MainActivity : AppCompatActivity() {
     private var cameraUri: Uri? = null
     private var dialogoSaida: android.app.AlertDialog? = null
 
+    // Ponte com a pagina: permite que o botao "Sair" do sistema feche o app.
+    private inner class PonteSkyOSC {
+        @android.webkit.JavascriptInterface
+        fun fecharApp() {
+            runOnUiThread { finishAffinity() }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun minimizar() {
+            runOnUiThread { moveTaskToBack(true) }
+        }
+    }
+
     private val startUrl: String by lazy {
         intent?.getStringExtra("url")?.takeIf { it.isNotBlank() } ?: getString(R.string.skyosc_url)
     }
@@ -57,6 +69,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         webView = findViewById(R.id.webView)
         progress = findViewById(R.id.progress)
+
+        webView.addJavascriptInterface(PonteSkyOSC(), "SkyOSCApp")
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -85,7 +99,29 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = (uri.scheme ?: "").lowercase(Locale.ROOT)
+                val host = (uri.host ?: "").lowercase(Locale.ROOT)
+                val caminho = (uri.path ?: "").lowercase(Locale.ROOT)
+
+                // WhatsApp e Google nao rodam dentro do WebView:
+                // o WhatsApp precisa do app e o Google bloqueia OAuth em WebView.
+                val externo =
+                    scheme == "whatsapp" || scheme == "tel" || scheme == "mailto" ||
+                    scheme == "sms" || scheme == "geo" || scheme == "intent" ||
+                    host == "wa.me" || host.endsWith("whatsapp.com") || host.endsWith("whatsapp.net") ||
+                    host.endsWith("accounts.google.com") || host.endsWith("myaccount.google.com") ||
+                    (host.endsWith("google.com") && (caminho.contains("oauth") || caminho.contains("consent")))
+
+                if (externo) {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (e: ActivityNotFoundException) {
+                        true
+                    }
+                }
+
                 if (scheme == "http" || scheme == "https") return false
+
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -112,8 +148,28 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
+
+                // Respeita o "accept" do campo:
+                // imagem -> camera/galeria; documento (ex.: .ofx) -> seletor de arquivos.
+                val aceitos = params?.acceptTypes?.filter { it.isNotBlank() } ?: emptyList()
+                val soImagem = aceitos.isNotEmpty() && aceitos.all { it.contains("image", true) }
+                val mimes = aceitos.filter { it.contains("/") }
+
+                val intent = if (soImagem) {
+                    escolherImagem()
+                } else {
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        if (mimes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+                    }
+                }
+
                 return try {
-                    startActivityForResult(escolherImagem(), REQ_FILE)
+                    startActivityForResult(
+                        Intent.createChooser(intent, "Selecionar arquivo"),
+                        REQ_FILE
+                    )
                     true
                 } catch (e: ActivityNotFoundException) {
                     fileCallback = null
@@ -132,7 +188,6 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // 02/12/2026 - Logica padrao de app Android:
                 // 1) a pagina decide (window.skyoscVoltar) quando sabe voltar;
                 // 2) se a pagina nao tratou, o app pergunta antes de sair.
                 webView.evaluateJavascript(
@@ -150,14 +205,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 02/12/2026 - Confirmacao nativa ao sair do aplicativo (tela raiz).
+    // Confirmacao nativa ao sair do aplicativo (tela raiz).
     private fun confirmarSaida() {
         if (dialogoSaida?.isShowing == true) return
         dialogoSaida = android.app.AlertDialog.Builder(this)
             .setTitle("Sair do SkyOSC?")
-            .setMessage("O aplicativo vai para segundo plano e a sessao continua ativa.")
+            .setMessage("O aplicativo sera fechado e a sessao encerrada.")
             .setNegativeButton("Continuar") { d, _ -> d.dismiss() }
-            .setPositiveButton("Sair") { _, _ -> moveTaskToBack(true) }
+            .setPositiveButton("Sair") { _, _ -> finishAffinity() }
             .create()
         dialogoSaida?.show()
     }
