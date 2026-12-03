@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Message
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -18,6 +19,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -28,12 +30,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Casca Android do SkyOSC.
- *
- * O botao Voltar do aparelho nunca fecha a aplicacao de forma inesperada:
- * ele e entregue ao JavaScript da pagina (window.skyoscVoltar).
- */
 class MainActivity : AppCompatActivity() {
 
     companion object {
@@ -45,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
     private var dialogoSaida: android.app.AlertDialog? = null
+    private var dialogoPopup: android.app.Dialog? = null
 
     // Ponte com a pagina: permite que o botao "Sair" do sistema feche o app.
     private inner class PonteSkyOSC {
@@ -85,6 +82,9 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
             displayZoomControls = false
             mediaPlaybackRequiresUserGesture = false
+            // Leitor de cupom abre com window.open e se fecha com window.close.
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = userAgentString + " SkyOSCApp/1.0"
@@ -102,8 +102,7 @@ class MainActivity : AppCompatActivity() {
                 val host = (uri.host ?: "").lowercase(Locale.ROOT)
                 val caminho = (uri.path ?: "").lowercase(Locale.ROOT)
 
-                // WhatsApp e Google nao rodam dentro do WebView:
-                // o WhatsApp precisa do app e o Google bloqueia OAuth em WebView.
+                // WhatsApp e Google nao rodam dentro do WebView.
                 val externo =
                     scheme == "whatsapp" || scheme == "tel" || scheme == "mailto" ||
                     scheme == "sms" || scheme == "geo" || scheme == "intent" ||
@@ -149,7 +148,6 @@ class MainActivity : AppCompatActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
 
-                // Respeita o "accept" do campo:
                 // imagem -> camera/galeria; documento (ex.: .ofx) -> seletor de arquivos.
                 val aceitos = params?.acceptTypes?.filter { it.isNotBlank() } ?: emptyList()
                 val soImagem = aceitos.isNotEmpty() && aceitos.all { it.contains("image", true) }
@@ -177,6 +175,57 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            // Leitor de cupom: window.open abre numa janela propria e
+            // window.close() fecha. Sem isso a tela fica presa.
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean {
+                val cliente = this
+                val popup = WebView(this@MainActivity)
+                popup.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                }
+                popup.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = false
+                }
+                popup.webChromeClient = cliente
+
+                val container = FrameLayout(this@MainActivity)
+                container.addView(
+                    popup,
+                    FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+
+                val dlg = android.app.Dialog(
+                    this@MainActivity,
+                    android.R.style.Theme_Black_NoTitleBar_Fullscreen
+                )
+                dlg.setContentView(container)
+                dlg.setOnDismissListener {
+                    popup.destroy()
+                    if (dialogoPopup === dlg) dialogoPopup = null
+                }
+                dlg.show()
+                dialogoPopup = dlg
+
+                val transporte = resultMsg.obj as WebView.WebViewTransport
+                transporte.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                dialogoPopup?.dismiss()
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 request.grant(request.resources)
             }
@@ -188,6 +237,14 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // Tela auxiliar (leitor de cupom) aberta na mesma janela: volta.
+                val atual = (webView.url ?: "").lowercase(Locale.ROOT)
+                val auxiliar = atual.contains("/compras-cupom") || atual.contains("/cupom")
+                if (auxiliar && webView.canGoBack()) {
+                    webView.goBack()
+                    return
+                }
+
                 // 1) a pagina decide (window.skyoscVoltar) quando sabe voltar;
                 // 2) se a pagina nao tratou, o app pergunta antes de sair.
                 webView.evaluateJavascript(
