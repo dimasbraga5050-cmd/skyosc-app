@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SkyOSC 1.1</string>
+    <string name="app_name">SkyOSC 12.1</string>
     <!-- Endereco do servidor uniGUI. Troque aqui para o endereco de producao. -->
     <string name="skyosc_url">https://skyosc.com/</string>
 </resources>
