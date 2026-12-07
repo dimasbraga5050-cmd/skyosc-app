@@ -24,8 +24,6 @@ jobs:
       - name: Apontar o SDK do runner
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME"
 
       - name: Aceitar licencas
         run: |
@@ -45,18 +43,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Compilar APK debug
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Compilar os tres APKs
+        run: gradle assembleSkyoscDebug assembleSkyerpDebug assembleSkyclinicaDebug --no-daemon --stacktrace
 
-      - name: Renomear o APK
+      - name: Separar os APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/SkyOSC.apk
+          cp app/build/outputs/apk/skyosc/debug/app-skyosc-debug.apk dist/SkyOSC.apk
+          cp app/build/outputs/apk/skyerp/debug/app-skyerp-debug.apk dist/SkyERP.apk
+          cp app/build/outputs/apk/skyclinica/debug/app-skyclinica-debug.apk dist/SkyClinica.apk
           ls -l dist
 
-      - name: Publicar APK
+      - name: Publicar os APKs
         uses: actions/upload-artifact@v4
         with:
-          name: SkyOSC-apk
-          path: dist/SkyOSC.apk
+          name: apks
+          path: dist/*.apk
           if-no-files-found: error
