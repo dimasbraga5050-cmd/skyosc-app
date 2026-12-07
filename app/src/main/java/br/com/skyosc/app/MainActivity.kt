@@ -7,8 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
 import android.os.Message
+import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -30,6 +30,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Casca Android do SkyOSC.
+ *
+ * O botÃ£o Voltar do aparelho nunca fecha a aplicaÃ§Ã£o: ele Ã© entregue ao JavaScript
+ * da pÃ¡gina (window.skyoscVoltar). SÃ³ quando a pÃ¡gina responde que nÃ£o tratou
+ * (por exemplo, num campo de texto sem nada aberto) o app vai para segundo plano.
+ */
 class MainActivity : AppCompatActivity() {
 
     companion object {
@@ -43,7 +50,8 @@ class MainActivity : AppCompatActivity() {
     private var dialogoSaida: android.app.AlertDialog? = null
     private var dialogoPopup: android.app.Dialog? = null
 
-    // Ponte com a pagina: permite que o botao "Sair" do sistema feche o app.
+    // 02/12/2026 - Ponte com a pagina: permite que o botao "Sair" do sistema
+    // feche o aplicativo (window.SkyOSCApp.fecharApp()).
     private inner class PonteSkyOSC {
         @android.webkit.JavascriptInterface
         fun fecharApp() {
@@ -82,7 +90,6 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
             displayZoomControls = false
             mediaPlaybackRequiresUserGesture = false
-            // Leitor de cupom abre com window.open e se fecha com window.close.
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -102,7 +109,8 @@ class MainActivity : AppCompatActivity() {
                 val host = (uri.host ?: "").lowercase(Locale.ROOT)
                 val caminho = (uri.path ?: "").lowercase(Locale.ROOT)
 
-                // WhatsApp e Google nao rodam dentro do WebView.
+                // 02/12/2026 - WhatsApp e Google NAO podem rodar dentro do WebView:
+                // o WhatsApp precisa do app e o Google bloqueia OAuth em WebView.
                 val externo =
                     scheme == "whatsapp" || scheme == "tel" || scheme == "mailto" ||
                     scheme == "sms" || scheme == "geo" || scheme == "intent" ||
@@ -148,6 +156,7 @@ class MainActivity : AppCompatActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
 
+                // 02/12/2026 - Respeita o "accept" do campo:
                 // imagem -> camera/galeria; documento (ex.: .ofx) -> seletor de arquivos.
                 val aceitos = params?.acceptTypes?.filter { it.isNotBlank() } ?: emptyList()
                 val soImagem = aceitos.isNotEmpty() && aceitos.all { it.contains("image", true) }
@@ -175,8 +184,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Leitor de cupom: window.open abre numa janela propria e
-            // window.close() fecha. Sem isso a tela fica presa.
+            // 03/12/2026 - O leitor de cupom abre com window.open e se fecha com
+            // window.close. Sem suporte a popup ele fica preso na tela.
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
@@ -237,7 +246,9 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Tela auxiliar (leitor de cupom) aberta na mesma janela: volta.
+                // 02/12/2026 - Logica padrao de app Android:
+                // 03/12/2026 - Telas auxiliares (leitor de cupom, etc.) abrem na
+                // mesma janela por causa do window.open. Nelas o Voltar volta.
                 val atual = (webView.url ?: "").lowercase(Locale.ROOT)
                 val auxiliar = atual.contains("/compras-cupom") || atual.contains("/cupom")
                 if (auxiliar && webView.canGoBack()) {
@@ -262,7 +273,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Confirmacao nativa ao sair do aplicativo (tela raiz).
+    // 02/12/2026 - Confirmacao nativa ao sair do aplicativo (tela raiz).
     private fun confirmarSaida() {
         if (dialogoSaida?.isShowing == true) return
         dialogoSaida = android.app.AlertDialog.Builder(this)

@@ -8,11 +8,33 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "br.com.skyosc.app"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0"
+        versionName = "12.1"
+    }
+
+    // Um codigo, tres aplicativos. Cada flavor gera um APK independente.
+    flavorDimensions += "produto"
+    productFlavors {
+        create("skyosc") {
+            dimension = "produto"
+            applicationId = "br.com.skyosc.app"
+            resValue("string", "app_name", "SkyOSC")
+            resValue("string", "skyosc_url", "https://skyosc.com/")
+        }
+        create("skyerp") {
+            dimension = "produto"
+            applicationId = "br.com.skyerp.app"
+            resValue("string", "app_name", "SkyERP")
+            resValue("string", "skyosc_url", "https://skyerp.com.br/")
+        }
+        create("skyclinica") {
+            dimension = "produto"
+            applicationId = "br.com.skyclinica.app"
+            resValue("string", "app_name", "SkyClinica")
+            resValue("string", "skyosc_url", "https://skyclinica.com/")
+        }
     }
 
     buildTypes {
